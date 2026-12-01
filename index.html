@@ -23,13 +23,13 @@
     --outlier: #eb6834;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; background: var(--bg); color: var(--ink);
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
     font-family: Inter, system-ui, sans-serif; }
-  .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 10px; }
+  .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 10px; height: 100vh; }
   body.single .wrap { grid-template-columns: 1fr; }
-  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; height: auto; } }
   .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-    padding: 12px 16px; min-width: 0; }
+    padding: 12px 16px; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   h2 { font-family: Barlow, sans-serif; font-size: 17px; font-weight: 700; margin: 0 0 2px; }
   .sub { color: var(--ink-2); font-size: 12px; margin: 0 0 8px; }
 
@@ -59,8 +59,8 @@
   /* ---- Scatter ---- */
   .legend { display: flex; gap: 16px; font-size: 11px; color: var(--ink-2); margin-bottom: 2px; flex-wrap: wrap; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
-  .chart-box { position: relative; }
-  svg { width: 100%; height: auto; display: block; overflow: visible; }
+  .chart-box { position: relative; flex: 1; min-height: 240px; }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
   .grid line { stroke: #ebe6dd; }
   .axis text { fill: var(--ink-3); font-size: 11px; }
   .axis-title { fill: var(--ink-2); font-size: 12px; font-weight: 500; }
@@ -72,7 +72,7 @@
   .stat { font-size: 12px; fill: var(--ink-2); }
   .tip { position: absolute; pointer-events: none; background: var(--ink); color: #fff;
     font-size: 12px; padding: 6px 9px; border-radius: 6px; opacity: 0; transition: opacity .1s;
-    white-space: nowrap; transform: translate(-50%, calc(-100% - 12px)); }
+    white-space: nowrap; transform: translate(-50%, calc(-100% - 12px)); z-index: 2; }
   .src { font-size: 10px; color: var(--ink-3); margin: 2px 0 0; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   details { font-size: 11px; color: var(--ink-2); }
   table { border-collapse: collapse; margin-top: 6px; }
@@ -101,8 +101,8 @@
       <span><i style="background:var(--outlier)"></i>Doesn't align cleanly</span>
       <span><i style="background:var(--ink);border-radius:0;height:2px;width:14px;vertical-align:3px"></i>Linear fit</span>
     </div>
-    <div class="chart-box">
-      <svg id="svg" viewBox="0 0 560 290" role="img" aria-label="Scatter plot of 311 versus PITC Spearman correlations"></svg>
+    <div class="chart-box" id="chartBox">
+      <svg id="svg" role="img" aria-label="Scatter plot of 311 versus PITC Spearman correlations"></svg>
       <div class="tip" id="tip"></div>
     </div>
     <div class="src"><span>Source: UCSD Homelessness Hub; ACS 2014–2024; 311 Data</span>
@@ -167,63 +167,73 @@ for (const side of ["neg", "pos"]) {
   }
 }
 
-// Scatter
+// Scatter — redraws to the actual size of its box
 const svg = document.getElementById("svg");
+const box = document.getElementById("chartBox");
 if (svg) {
-  const W = 560, H = 290, m = { t: 10, r: 16, b: 38, l: 46 };
-  const lo = -0.6, hi = 0.7, ylo = -0.6, yhi = 0.6;
-  const X = v => m.l + (v - lo) / (hi - lo) * (W - m.l - m.r);
-  const Y = v => H - m.b - (v - ylo) / (yhi - ylo) * (H - m.t - m.b);
   const ns = "http://www.w3.org/2000/svg";
-  const el = (tag, attrs, parent = svg, text) => {
-    const e = document.createElementNS(ns, tag);
-    for (const k in attrs) e.setAttribute(k, attrs[k]);
-    if (text != null) e.textContent = text;
-    parent.appendChild(e); return e;
-  };
+  const tip = document.getElementById("tip");
+  const lo = -0.6, hi = 0.7, ylo = -0.6, yhi = 0.6;
 
-  const g = el("g", { class: "grid" }), ax = el("g", { class: "axis" });
-  for (let v = -0.6; v <= 0.61; v += 0.2) {
-    const t = Math.round(v * 10) / 10;
-    el("line", { x1: X(t), x2: X(t), y1: m.t, y2: H - m.b }, g);
-    el("text", { x: X(t), y: H - m.b + 15, "text-anchor": "middle" }, ax, t.toFixed(1));
-    el("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t) }, g);
-    el("text", { x: m.l - 8, y: Y(t) + 4, "text-anchor": "end" }, ax, t.toFixed(1));
-  }
-  el("line", { class: "zero", x1: X(0), x2: X(0), y1: m.t, y2: H - m.b });
-  el("line", { class: "zero", x1: m.l, x2: W - m.r, y1: Y(0), y2: Y(0) });
-  el("text", { class: "axis-title", x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle" }, svg, "311 correlation (tract)");
-  el("text", { class: "axis-title", transform: `translate(12 ${(m.t + H - m.b) / 2}) rotate(-90)`, "text-anchor": "middle" }, svg, "PITC correlation (tract)");
-
-  // Least-squares fit + R²
+  // Fit (computed once)
   const n = POINTS.length, xs = POINTS.map(p => p[1]), ys = POINTS.map(p => p[2]);
   const mx = xs.reduce((a, b) => a + b) / n, my = ys.reduce((a, b) => a + b) / n;
   let sxy = 0, sxx = 0, syy = 0;
   xs.forEach((x, i) => { sxy += (x - mx) * (ys[i] - my); sxx += (x - mx) ** 2; syy += (ys[i] - my) ** 2; });
   const slope = FIT ? FIT.slope : sxy / sxx, icpt = FIT ? FIT.intercept : my - slope * mx,
         r2 = FIT ? FIT.r2 : sxy * sxy / (sxx * syy);
-  const x0 = Math.max(lo, (ylo - icpt) / slope), x1 = Math.min(hi, (yhi - icpt) / slope);
-  el("line", { class: "fit", x1: X(x0), y1: Y(slope * x0 + icpt), x2: X(x1), y2: Y(slope * x1 + icpt) });
-  el("text", { class: "stat", x: m.l + 8, y: m.t + 14 }, svg,
-     `y = ${slope.toFixed(2)}x ${icpt < 0 ? "−" : "+"} ${Math.abs(icpt).toFixed(2)}  ·  R² = ${r2.toFixed(2)}`);
 
-  // Points + labels
-  const tip = document.getElementById("tip");
-  for (const [name, x, y, out, pos = "r"] of POINTS) {
-    const c = el("circle", { class: "pt", cx: X(x), cy: Y(y), r: 6,
-      fill: out ? "var(--outlier)" : "var(--aligned)" });
-    const off = { r: [9, 4, "start"], l: [-9, 4, "end"], t: [0, -10, "middle"], b: [0, 18, "middle"] }[pos];
-    el("text", { class: "lbl" + (out ? " out" : ""), x: X(x) + off[0], y: Y(y) + off[1], "text-anchor": off[2] }, svg, name);
-    const show = () => {
-      const box = svg.getBoundingClientRect(), k = box.width / W;
-      tip.innerHTML = `<b>${name}</b><br>311: ${x.toFixed(2)} · PITC: ${y.toFixed(2)}`;
-      tip.style.left = X(x) * k + "px"; tip.style.top = Y(y) * k + "px"; tip.style.opacity = 1;
-      c.setAttribute("r", 8);
+  function draw() {
+    const W = box.clientWidth, H = box.clientHeight;
+    if (!W || !H) return;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.innerHTML = "";
+    const m = { t: 10, r: 16, b: 38, l: 46 };
+    const X = v => m.l + (v - lo) / (hi - lo) * (W - m.l - m.r);
+    const Y = v => H - m.b - (v - ylo) / (yhi - ylo) * (H - m.t - m.b);
+    const el = (tag, attrs, parent = svg, text) => {
+      const e = document.createElementNS(ns, tag);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      if (text != null) e.textContent = text;
+      parent.appendChild(e); return e;
     };
-    const hide = () => { tip.style.opacity = 0; c.setAttribute("r", 6); };
-    c.addEventListener("mouseenter", show); c.addEventListener("mouseleave", hide);
-    c.addEventListener("touchstart", show, { passive: true });
+
+    const g = el("g", { class: "grid" }), ax = el("g", { class: "axis" });
+    for (let v = -0.6; v <= 0.61; v += 0.2) {
+      const t = Math.round(v * 10) / 10;
+      el("line", { x1: X(t), x2: X(t), y1: m.t, y2: H - m.b }, g);
+      el("text", { x: X(t), y: H - m.b + 15, "text-anchor": "middle" }, ax, t.toFixed(1));
+      el("line", { x1: m.l, x2: W - m.r, y1: Y(t), y2: Y(t) }, g);
+      el("text", { x: m.l - 8, y: Y(t) + 4, "text-anchor": "end" }, ax, t.toFixed(1));
+    }
+    el("line", { class: "zero", x1: X(0), x2: X(0), y1: m.t, y2: H - m.b });
+    el("line", { class: "zero", x1: m.l, x2: W - m.r, y1: Y(0), y2: Y(0) });
+    el("text", { class: "axis-title", x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle" }, svg, "311 correlation (tract)");
+    el("text", { class: "axis-title", transform: `translate(12 ${(m.t + H - m.b) / 2}) rotate(-90)`, "text-anchor": "middle" }, svg, "PITC correlation (tract)");
+
+    const x0 = Math.max(lo, (ylo - icpt) / slope), x1 = Math.min(hi, (yhi - icpt) / slope);
+    el("line", { class: "fit", x1: X(x0), y1: Y(slope * x0 + icpt), x2: X(x1), y2: Y(slope * x1 + icpt) });
+    el("text", { class: "stat", x: m.l + 8, y: m.t + 14 }, svg,
+       `y = ${slope.toFixed(2)}x ${icpt < 0 ? "−" : "+"} ${Math.abs(icpt).toFixed(2)}  ·  R² = ${r2.toFixed(2)}`);
+
+    for (const [name, x, y, out, pos = "r"] of POINTS) {
+      const c = el("circle", { class: "pt", cx: X(x), cy: Y(y), r: 6,
+        fill: out ? "var(--outlier)" : "var(--aligned)" });
+      const off = { r: [9, 4, "start"], l: [-9, 4, "end"], t: [0, -10, "middle"], b: [0, 18, "middle"] }[pos];
+      el("text", { class: "lbl" + (out ? " out" : ""), x: X(x) + off[0], y: Y(y) + off[1], "text-anchor": off[2] }, svg, name);
+      const show = () => {
+        tip.innerHTML = `<b>${name}</b><br>311: ${x.toFixed(2)} · PITC: ${y.toFixed(2)}`;
+        tip.style.left = X(x) + "px"; tip.style.top = Y(y) + "px"; tip.style.opacity = 1;
+        c.setAttribute("r", 8);
+      };
+      const hide = () => { tip.style.opacity = 0; c.setAttribute("r", 6); };
+      c.addEventListener("mouseenter", show); c.addEventListener("mouseleave", hide);
+      c.addEventListener("touchstart", show, { passive: true });
+    }
   }
+
+  new ResizeObserver(draw).observe(box);
+  draw();
 
   // Data table
   document.getElementById("tbl").innerHTML =
